@@ -1,5 +1,4 @@
-// wingcalc.cpp - proracunsko jezgro (C++), poziva se iz Pythona preko ctypes
-// Build: g++ -O2 -shared -fPIC wingcalc.cpp -o libwingcalc.so   (Windows: -o wingcalc.dll)
+
 #include <cmath>
 
 #if defined(_WIN32)
@@ -12,7 +11,7 @@ static const double G0 = 9.80665, R = 287.05287, T0 = 288.15, P0 = 101325.0;
 static const double L = -0.0065, H_TROP = 11000.0, H_MAX = 20000.0;
 static const double PI = 3.14159265358979323846;
 
-// ISA atmosfera sa odstupanjem temperature dT (K). out: [0]=T, [1]=p, [2]=rho, [3]=sigma, [4]=a (brzina zvuka)
+
 API void atmosphere(double h, double dT, double* out) {
     if (h < 0) h = 0;
     if (h > H_MAX) h = H_MAX;
@@ -33,14 +32,14 @@ API void atmosphere(double h, double dT, double* out) {
     out[4] = std::sqrt(1.4 * R * T);
 }
 
-// Gustina vazduha u tacki (h, dT)
+
 API double air_density(double h, double dT) {
     double o[5];
     atmosphere(h, dT, o);
     return o[2];
 }
 
-// Gustinska visina: visina u standardnoj atmosferi (dT=0) sa istom gustinom (bisekcija)
+
 API double density_altitude(double rho) {
     double lo = 0, hi = H_MAX;
     if (rho >= air_density(0, 0)) return 0;
@@ -52,10 +51,7 @@ API double density_altitude(double rho) {
     return 0.5 * (lo + hi);
 }
 
-// Geometrija trapezoidnog krila.
-// b raspon [m], cr korenska tetiva [m], ct vrsna tetiva [m], sweepLE ugao strelaste napadne ivice [deg]
-// out: [0]=S, [1]=lambda(suzenje), [2]=MAC, [3]=yMAC, [4]=AR, [5]=xLE_MAC, [6]=c_sr (S/b),
-//      [7]=sweep c/4 [deg], [8]=sweep c/2 [deg]
+
 API void wing_geometry(double b, double cr, double ct, double sweepLE, double* out) {
     double S = 0.5 * b * (cr + ct);
     double lam = ct / cr;
@@ -71,20 +67,20 @@ API void wing_geometry(double b, double cr, double ct, double sweepLE, double* o
     out[8] = std::atan(tLE - 0.50 * dc) * 180.0 / PI;
 }
 
-// Opterecenje krila [kg/m^2]
+
 API double wing_loading_kg(double mass, double S) { return mass / S; }
 
-// Brzina sloma V_s [m/s] za dati CLmax, masu, povrsinu i gustinu
+
 API double stall_speed(double mass, double S, double rho, double clmax) {
     return std::sqrt(2.0 * mass * G0 / (rho * S * clmax));
 }
 
-// Indukovani otpor: CDi = CL^2 / (pi * e * AR)
+
 API double induced_cd(double cl, double e, double ar) {
     return cl * cl / (PI * e * ar);
 }
 
-// Potrebni CL u horizontalnom letu pri brzini V
+
 API double required_cl(double mass, double S, double rho, double V) {
     return 2.0 * mass * G0 / (rho * V * V * S);
 }
