@@ -1,12 +1,9 @@
-"""wing_core.py - most izmedju Pythona i C++ jezgra + grafikoni + izvestaj.
-Ako C++ biblioteka nije kompajlirana, koristi se identican Python fallback."""
 import ctypes, math, os, sys, subprocess, datetime
 
 G0, R, T0, P0 = 9.80665, 287.05287, 288.15, 101325.0
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
-# ---------------------------------------------------------------- C++ biblioteka
 def _lib_name():
     return "wingcalc.dll" if sys.platform.startswith("win") else (
         "libwingcalc.dylib" if sys.platform == "darwin" else "libwingcalc.so")
@@ -44,10 +41,9 @@ def _load():
 
 
 LIB = _load()
-BACKEND = "C++ (ctypes)" if LIB else "Python (fallback)"
+BACKEND = "C++" if LIB else "Python"
 
 
-# ---------------------------------------------------------------- Python fallback
 def _py_atmosphere(h, dT):
     h = min(max(h, 0), 20000)
     L = -0.0065
@@ -64,9 +60,8 @@ def _py_atmosphere(h, dT):
     return T, p, rho, rho / (P0 / (R * T0)), math.sqrt(1.4 * R * T)
 
 
-# ---------------------------------------------------------------- javni API
 def atmosphere(h, dT=0.0):
-    """vraca (T[K], p[Pa], rho[kg/m3], sigma, a[m/s])"""
+    
     if LIB:
         o = (ctypes.c_double * 5)()
         LIB.atmosphere(h, dT, o)
@@ -117,13 +112,12 @@ def required_cl(m, S, rho, V):
     return LIB.required_cl(m, S, rho, V) if LIB else 2 * m * G0 / (rho * V * V * S)
 
 
-# ---------------------------------------------------------------- glavni proracun
 DEFAULT_INPUT = dict(name="Cessna 172 (primer)", span=11.0, root_chord=1.63, tip_chord=1.13,
                      sweep_le=0.0, mass=1111.0, clmax=1.6, e=0.8,
                      altitude=1500.0, dT=0.0, cruise_speed=60.0)
 
 
-def compute(inp):
+def racuna(inp):
     g = wing_geometry(inp["span"], inp["root_chord"], inp["tip_chord"], inp["sweep_le"])
     T, p, rho, sigma, a = atmosphere(inp["altitude"], inp["dT"])
     r = dict(inp)
@@ -142,31 +136,35 @@ def compute(inp):
     return r
 
 
-def validate(inp):
+def provera(inp):
     errs = []
-    if inp["span"] <= 0: errs.append("Raspon krila mora biti > 0.")
-    if inp["root_chord"] <= 0 or inp["tip_chord"] <= 0: errs.append("Tetive moraju biti > 0.")
-    if inp["tip_chord"] > inp["root_chord"] * 1.5: errs.append("Vrsna tetiva je mnogo veca od korenske.")
-    if inp["mass"] <= 0: errs.append("Masa mora biti > 0.")
-    if inp["clmax"] <= 0 or inp["e"] <= 0 or inp["e"] > 1.2: errs.append("Proveri CLmax i Oswald faktor e.")
-    if not (0 <= inp["altitude"] <= 20000): errs.append("Visina mora biti 0 - 20000 m.")
-    if inp["cruise_speed"] <= 0: errs.append("Brzina krstarenja mora biti > 0.")
+    if inp["span"] <= 0: errs.append("Raspon krila mora biti veći od nule.")
+    if inp["root_chord"] <= 0 or inp["tip_chord"] <= 0: errs.append("Dužine tetiva moraju biti veće od nule.")
+    if inp["tip_chord"] > inp["root_chord"] * 1.5: errs.append("Vršna tetiva je mnogo veća od korenske.")
+    if inp["mass"] <= 0: errs.append("Masa mora biti veća od nule.")
+    if inp["clmax"] <= 0 or inp["e"] <= 0 or inp["e"] > 1.2: errs.append("Proverite CLmax i Osvaldov faktor e.")
+    if not (0 <= inp["altitude"] <= 20000): errs.append("Visina mora biti između 0 i 20.000 m.")
+    if inp["cruise_speed"] <= 0: errs.append("Brzina krstarenja mora biti veća od nule.")
     return errs
 
 
-# ---------------------------------------------------------------- grafikoni
-def _planform_pts(r):
+def graf(r):
     b, cr, ct = r["span"], r["root_chord"], r["tip_chord"]
     t = math.tan(math.radians(r["sweep_le"]))
     h = b / 2
-    # desna polovina: koren LE (0,0) -> vrh LE (h, h*t) -> vrh TE -> koren TE
+    # Tačke koje opisuju desnu polovinu krila.
     return [(0, 0), (h, h * t), (h, h * t + ct), (0, cr)]
+
+
+def _planform_pts(r):
+    """Vraća tačke potrebne za crtanje oblika krila."""
+    return graf(r)
 
 
 def fig_planform(fig, r):
     ax = fig.add_subplot(111)
     pts = _planform_pts(r)
-    # pts su (spanwise, chordwise)
+    # Koordinate su date po rasponu i duž tetive.
     R_ = [(sx, -cx) for sx, cx in pts]
     L_ = [(-sx, -cx) for sx, cx in pts]
     for poly in (R_, L_):
@@ -174,7 +172,7 @@ def fig_planform(fig, r):
     y, x0, mac = r["yMAC"], r["xMAC"], r["MAC"]
     for s in (1, -1):
         ax.plot([s * y, s * y], [-x0, -x0 - mac], color="#d62728", lw=3,
-                label="Srednja aerodinamicka tetiva (MAC)" if s == 1 else None)
+                label="Srednja aerodinamička tetiva (MAC)" if s == 1 else None)
     ax.plot([0, 0], [0, -r["root_chord"]], "k--", lw=.8)
     ax.set_aspect("equal"); ax.set_xlabel(f"Raspon y [m]  (b = {r['span']:.2f} m)"); ax.set_ylabel("Tetiva x [m]")
     ax.set_title(f"Osnova krila: S = {r['S']:.2f} m2, AR = {r['AR']:.2f}, MAC = {r['MAC']:.3f} m")
@@ -192,7 +190,7 @@ def fig_chord(fig, r):
     ax.axvline(r["yMAC"], color="#d62728", ls=":"); ax.axvline(-r["yMAC"], color="#d62728", ls=":")
     ax.fill_between(ys, cs, alpha=.15)
     ax.set_ylim(0, r["root_chord"] * 1.3)
-    ax.set_xlabel("Polozaj po rasponu y [m]"); ax.set_ylabel("Tetiva c [m]")
+    ax.set_xlabel("Položaj po rasponu y [m]"); ax.set_ylabel("Tetiva c [m]")
     ax.set_title("Raspodela tetive po rasponu"); ax.legend(); ax.grid(alpha=.3)
 
 
@@ -217,8 +215,8 @@ def fig_loading(fig, r):
     ms = [r["mass"] * (0.6 + 0.8 * i / 40) for i in range(41)]
     ax.plot(ms, [m / r["S"] for m in ms], color="#08519c", lw=2)
     ax.plot(r["mass"], r["wing_loading"], "r*", ms=16)
-    ax.set_xlabel("Masa [kg]"); ax.set_ylabel("Opterecenje krila W/S [kg/m2]")
-    ax.set_title("Opterecenje krila u funkciji mase"); ax.grid(alpha=.3)
+    ax.set_xlabel("Masa [kg]"); ax.set_ylabel("Opterećenje krila W/S [kg/m2]")
+    ax.set_title("Opterećenje krila u zavisnosti od mase"); ax.grid(alpha=.3)
     hs = [i * 250 for i in range(0, 41)]
     vs = [stall_speed(r["mass"], r["S"], air_density(h, r["dT"]), r["clmax"]) * 3.6 for h in hs]
     ax2.plot([h / 1000 for h in hs], vs, color="#e6550d", lw=2)
@@ -236,7 +234,7 @@ def fig_ar(fig, r):
     ax.plot(cls, [induced_cd(c, r["e"], r["AR"]) for c in cls], "k--", lw=2.2, label=f"Ovo krilo AR = {r['AR']:.1f}")
     ax.plot(r["CL_cruise"], r["CDi_cruise"], "r*", ms=16)
     ax.set_xlabel("CL"); ax.set_ylabel("CDi"); ax.set_title("Indukovani otpor"); ax.legend(fontsize=8); ax.grid(alpha=.3)
-    # uticaj raspona pri konstantnoj povrsini
+    # Prikaz uticaja raspona kada površina ostaje ista.
     bs = [r["span"] * (0.6 + 0.8 * i / 30) for i in range(31)]
     ax2.plot(bs, [b * b / r["S"] for b in bs], color="#31a354", lw=2)
     ax2.plot(r["span"], r["AR"], "r*", ms=16)
@@ -245,12 +243,11 @@ def fig_ar(fig, r):
     fig.tight_layout()
 
 
-FIGURES = [("Osnova krila", fig_planform), ("Raspodela tetive", fig_chord),
-           ("Atmosfera / gustina", fig_density), ("Opterecenje i Vs", fig_loading),
-           ("Izduzenost i otpor", fig_ar)]
+FIGURES = [("Oblik krila", fig_planform), ("Raspodela tetive krila", fig_chord),
+           ("Atmosfera i gustina vazduha", fig_density), ("Opterećenje i brzina sloma", fig_loading),
+           ("Izduženost i otpor", fig_ar)]
 
 
-# ---------------------------------------------------------------- izvestaj
 def report_text(r):
     now = datetime.datetime.now().strftime("%d.%m.%Y %H:%M")
     ln = "=" * 62
@@ -306,8 +303,8 @@ def conclusions(r):
     out = []
     out.append(f"   - Krilo ima {r['class_AR']}.")
     ws = r["wing_loading"]
-    out.append("   - Opterecenje krila je " + ("nisko (laka/sporta letelica)." if ws < 60 else
-               "umereno (opsta avijacija)." if ws < 150 else "visoko (brza letelica)."))
+    out.append("   - Opterećenje krila je " + ("nisko (laka ili sportska letelica)." if ws < 60 else
+               "umereno (opšta avijacija)." if ws < 150 else "visoko (brza letelica)."))
     out.append(f"   - Na visini {r['altitude']:.0f} m gustina je {r['sigma']*100:.1f}% gustine na nivou mora, "
                f"pa je Vs veca za {(r['Vs']/r['Vs_sl']-1)*100:.1f}%.")
     if r["CL_cruise"] > 0.8 * r["clmax"]:
